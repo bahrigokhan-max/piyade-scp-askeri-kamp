@@ -1,1 +1,0 @@
-# piyade-scp-askeri-kamp-
