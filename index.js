@@ -34,11 +34,13 @@ const {
   handleRejectModal,
 } = require('./src/handlers/review');
 
-const TOKEN = process.env.BOT_TOKEN;
-if (!TOKEN) {
-  console.error('❌ BOT_TOKEN ortam değişkeni tanımlı değil!');
+const TOKEN = (process.env.BOT_TOKEN || '').trim();
+if (!TOKEN || TOKEN === 'BURAYA_TOKEN_YAZ') {
+  console.error('❌ BOT_TOKEN ortam değişkeni tanımlı değil veya örnek değerde kalmış! Railway Variables bölümünden BOT_TOKEN değerini girin.');
   process.exit(1);
 }
+
+console.log(`🚀 SCP Askeri Kampı Bot başlatılıyor... (Node ${process.version}, Veri dizini: ${CONFIG.dataDir})`);
 
 const client = new Client({
   intents: [
@@ -173,4 +175,12 @@ process.on('uncaughtException', err => {
   console.error('[UncaughtException]', err);
 });
 
-client.login(TOKEN);
+client.login(TOKEN).catch(err => {
+  console.error('❌ Discord giriş hatası:', err.message);
+  if (/disallowed intents/i.test(err.message)) {
+    console.error('👉 ÇÖZÜM: Discord Developer Portal -> Bot -> Privileged Gateway Intents bölümünden "SERVER MEMBERS INTENT" seçeneğini AÇIN!');
+  } else if (/invalid token/i.test(err.message)) {
+    console.error('👉 ÇÖZÜM: BOT_TOKEN geçersiz! Railway Variables kısmındaki BOT_TOKEN değerini Discord Developer Portal\'dan yenileyip yapıştırın.');
+  }
+  process.exit(1);
+});

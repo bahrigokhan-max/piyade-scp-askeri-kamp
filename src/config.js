@@ -1,10 +1,17 @@
 const path = require('path');
 const fs = require('fs');
 
-// Railway'de /data volume'u bağlıysa otomatik /data kullanır, lokalde ./data klasörüne yazar
+// Railway'de /data volume'u bağlı ve yazılabilirse otomatik /data kullanır, yoksa ./data klasörüne yazar
 function resolveDataDir() {
   if (process.env.DATA_DIR) return path.resolve(process.env.DATA_DIR);
-  if (process.platform !== 'win32' && fs.existsSync('/data')) return '/data';
+  if (process.platform !== 'win32' && fs.existsSync('/data')) {
+    try {
+      fs.accessSync('/data', fs.constants.W_OK);
+      return '/data';
+    } catch {
+      console.warn('⚠️ /data mevcut ancak yazma izni yok; geçici olarak ./data kullanılacak.');
+    }
+  }
   return path.join(__dirname, '..', 'data');
 }
 
