@@ -1,82 +1,176 @@
-﻿require('dotenv').config();
-const { Client, GatewayIntentBits, REST, Routes, SlashCommandBuilder,
-  EmbedBuilder, PermissionFlagsBits, MessageFlags } = require('discord.js');
+require('dotenv').config();
+const {
+  Client,
+  GatewayIntentBits,
+  REST,
+  Routes,
+  MessageFlags,
+} = require('discord.js');
+const CONFIG = require('./src/config');
+const { COMMAND_DEFINITIONS, handleSlashCommand } = require('./src/commands');
+const {
+  handleMemberJoin,
+  handleKarakterButton,
+  handleKarakterModal,
+} = require('./src/handlers/verification');
+const {
+  handleTakimStartButton,
+  handleTakimSelectMenu,
+  handleTakimReasonModal,
+  handleBranchSubSelect,
+  handleBranchPart1Button,
+  handleBranchPart1Modal,
+  handleBranchPart2Button,
+  handleBranchPart2Modal,
+  handleStandaloneStartButton,
+  handleStandalonePart1Modal,
+  handleStandalonePart2Button,
+  handleStandalonePart2Modal,
+} = require('./src/handlers/applications');
+const {
+  handleStage1Approve,
+  handleFinalApprove,
+  handleRejectButton,
+  handleRejectModal,
+} = require('./src/handlers/review');
 
-const TOKEN = process.env.BOT_TOKEN; // <-- bot token değişkeni
-if (!TOKEN) { console.error('BOT_TOKEN .env dosyasında tanımlı değil!'); process.exit(1); }
-
-// [başlık, [roller]]  -> tek tek benzersiz emoji + renk atanır
-const GRUPLAR = [
-  ['Genel', ['Baş komutan','Teğmen','Orgeneral','Korgeneral','Tümgeneral','Tuğgeneral','Albay','Yarbay','Binbaşı','Yüzbaşı','Paşa','Başçavuş','Kıdemli Başçavuş','Üstçavuş','Çavuş','Onbaşı','Uzman','Kıdemli Er','Er','Acemi']],
-  ['LHO', ['Baş Komutan','Yardımcı Genel Müdür','Genelkurmay Başkanı','Genelkurmay Başkan Yardımcısı','Yüksek Komutan','Takım Komutanı','Takım Lideri','Binbaşı','Yüzbaşı','Onbaşı',
-    'Ordu Subayı','Ordu Çavuşu','Ordu Astsubayı','Seçkin Savaşçılar','Seçkin Askeri Birlikleri','Seçkin Ordu Operatörü','Seçkin Er','Kıdemli Er','Er','Acemi',
-    'TONE-LP1','ZOWS-TU4','BTOW-AS2','STOW-MA3','DPOS-AJ5']],
-  ['KGK', ['Yüksek Komutan','Yardımcı Yüksek Komutan','Genelkurmay Başkanı','Genelkurmay Başkan Yardımcısı / Yüksek Komutanlık Görevlisi','General','Korgeneral','Tümgeneral','Tuğgeneral','Albay','Yarbay','Binbaşı','Kaptan','Üsteğmen','Teğmen','Astsubay','Başçavuş','Çavuş','Onbaşı','Birinci Sınıf Er','Er','Acemi']],
-  ['LS', ['Baş Komutan','Baş Muhafız','Yüksek Konsey Üyesi','Konsey Direktörü','Kurul Müdürü','Yardımcı Kurul Müdürü','Yüksek Muhafız','Kıdemli Muhafız','Muhafız','Kıdemli Elin Üyesi','Elin Üyesi','Gizli Operatör','Yeni El']],
-  ['MTF', ['Seçkin Görev Gücü Lideri','Seçkin Görev Gücü Teğmeni','Seçkin Görev Gücü Çavuşu','Görev Gücü Lideri','Görev Gücü Teğmeni','Görev Gücü Çavuşu','Elit Operatör','Kıdemli Operatör','Operatör','Yeni Üye','A-1','B-7','E-11','N-7','U-11','D-14','S-11']],
-  ['IA', ['İstihbarat Başkanı','İstihbarat Direktörü','İstihbarat Başkan Yardımcısı','Kıdemli Saha Görevlisi','Saha Sorumlusu','Saha Ajanı','Gizli Ajan','Yardımcı Ajan']],
-  ['ISD', ['İç Güvenlik Müdürü','Baş Amir','Kıdemli Amir','Amir','Özel Ajan','Dahili Ajan','Giriş Görevlisi']],
-  ['RRT', ['Baş Komutan','Komutan','Filo Komutanı','Filo Lideri','Takım Lideri','Takım Teğmeni','Taktiksel Operatör','Adaylı Operatör','Acemi']],
-];
-
-// Her rol için benzersiz emoji havuzu (sırayla kullanılır)
-const EMOJI = Array.from(new Set((
-  '👑🎖️🏅🥇🥈🥉⭐🌟💫✨🔥⚡🌊🛡️⚔️🗡️🏹🔱🐍🦅🦈🐺🦁🐯🐻🦊🐉🦂🕷️🦇🐙🦉🦄🐲🐊🦏🐘🦍🐅🐆🦌🐎🦬🐗🦖🦕🐋🐬🦭🐧🐦‍⬛🦜🦚🦢🕊️🪖🎯🚀✈️🚁🚢⚓🧭🗺️🔭🔬💎🔮🧿📡🛰️💣🧨🔫🪓🔒🔑🗝️🕵️🚨📛🧪☢️☣️⚙️🔧🧲💡🔦🧱🏰🏯🗼🌋🏔️❄️🌲🌴🔰⚜️🎗️🏆📜📌📍🧩🎲♟️🃏🎭🧠👁️🦾💀☠️👻👹🤖👽🌑🌙☀️🌈🌪️🌀💥☄️🪐🌠'
-).match(/\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic})*/gu)));
-
-function renk(i, n) { // her rol farklı renk (altın oran ile ton dağılımı)
-  const h = (i * 0.61803398875) % 1, s = 0.65 + (i % 3) * 0.1, l = 0.5 + (i % 2) * 0.08;
-  const f = k => { const a = s * Math.min(l, 1 - l), t = (k + h * 12) % 12;
-    return Math.round(255 * (l - a * Math.max(-1, Math.min(t - 3, 9 - t, 1)))); };
-  return (f(0) << 16) | (f(8) << 8) | f(4);
+const TOKEN = process.env.BOT_TOKEN;
+if (!TOKEN) {
+  console.error('❌ BOT_TOKEN ortam değişkeni tanımlı değil!');
+  process.exit(1);
 }
 
-const liste = [];
-GRUPLAR.forEach(([g, rs]) => rs.forEach(r => liste.push(g === 'Genel' ? r : `${g} | ${r}`)));
-const roller = liste.map((ad, i) => ({
-  name: `${EMOJI[i % EMOJI.length]} ${ad}`.slice(0, 100), color: renk(i + 1), i }));
-
-const komutlar = [
-  new SlashCommandBuilder().setName('rols').setDescription('Sunucudaki rolleri sırasıyla gösterir'),
-  new SlashCommandBuilder().setName('yap').setDescription('Rol listesini tek seferde oluşturur')
-    .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles),
-].map(c => c.toJSON());
-
-const client = new Client({ intents: [GatewayIntentBits.Guilds] });
-
-client.once('clientReady', async c => {
-  await new REST().setToken(TOKEN).put(Routes.applicationCommands(c.user.id), { body: komutlar });
-  console.log(`${c.user.tag} hazır.`);
+const client = new Client({
+  intents: [
+    GatewayIntentBits.Guilds,
+    GatewayIntentBits.GuildMembers,
+  ],
 });
 
-client.on('interactionCreate', async it => {
-  if (!it.isChatInputCommand() || !it.guild) return;
-
-  if (it.commandName === 'rols') {
-    await it.guild.roles.fetch();
-    const sirali = [...it.guild.roles.cache.values()]
-      .filter(r => r.id !== it.guild.id && !r.managed)
-      .sort((a, b) => b.position - a.position);
-    const satirlar = sirali.map((r, n) => `${n + 1}. ${r}`);
-    const parcalar = []; let cur = '';
-    for (const s of satirlar) { if ((cur + s).length > 3900) { parcalar.push(cur); cur = ''; } cur += s + '\n'; }
-    if (cur) parcalar.push(cur);
-    const embedler = (parcalar.length ? parcalar : ['Rol yok.']).slice(0, 10).map((p, k) =>
-      new EmbedBuilder().setColor(0xFF0000).setTitle(k === 0 ? '📜 Roller' : '📜 Roller (devam)').setDescription(p));
-    return it.reply({ embeds: embedler });
+client.once('clientReady', async c => {
+  console.log(`🤖 ${c.user.tag} aktif! Veri dizini: ${CONFIG.dataDir}`);
+  if (!CONFIG.channels.logs.karakter) {
+    console.warn('⚠️ UYARI: KARAKTER_LOG_CHANNEL_ID tanımlı değil! Form 1 inceleme logları gönderilemez.');
   }
 
-  if (it.commandName === 'yap') {
-    if (!it.memberPermissions.has(PermissionFlagsBits.ManageRoles))
-      return it.reply({ content: 'Yetkin yok.', flags: MessageFlags.Ephemeral });
-    await it.deferReply({ flags: MessageFlags.Ephemeral });
-    let ok = 0, hata = 0;
-    for (const r of roller) {
-      try { await it.guild.roles.create({ name: r.name, color: r.color, hoist: false, mentionable: false }); ok++; }
-      catch (e) { hata++; console.error(r.name, e.message); }
+  try {
+    await new REST({ version: '10' })
+      .setToken(TOKEN)
+      .put(Routes.applicationCommands(c.user.id), { body: COMMAND_DEFINITIONS });
+    console.log(`✅ ${COMMAND_DEFINITIONS.length} slash komutu senkronize edildi (/rols, /panel-kur, /kayit-sorgu).`);
+  } catch (err) {
+    console.error('❌ Slash komutları kaydedilemedi:', err);
+  }
+});
+
+// Ana sunucuya yeni gelen üyeye otomatik Kayıtsız rolü ver
+client.on('guildMemberAdd', member => {
+  handleMemberJoin(member).catch(err => console.error('[guildMemberAdd]', err));
+});
+
+// Tüm etkileşimlerin (Slash, Buton, Select Menu, Modal) merkezi yönlendiricisi
+client.on('interactionCreate', async interaction => {
+  try {
+    // 1. Slash Komutları
+    if (interaction.isChatInputCommand()) {
+      if (!interaction.guild) {
+        return interaction.reply({ content: 'Bu komut yalnızca sunucuda kullanılabilir.', flags: MessageFlags.Ephemeral });
+      }
+      return await handleSlashCommand(interaction);
     }
-    return it.editReply(`✅ ${ok} rol oluşturuldu, ❌ ${hata} hata.`);
+
+    // 2. Butonlar
+    if (interaction.isButton()) {
+      const id = interaction.customId;
+
+      if (id === 'btn_karakter_basvur') return await handleKarakterButton(interaction);
+      if (id === 'btn_takim_basvur') return await handleTakimStartButton(interaction);
+
+      if (id.startsWith('btn_form_')) {
+        const formKey = id.slice('btn_form_'.length);
+        return await handleStandaloneStartButton(interaction, formKey);
+      }
+      if (id.startsWith('btn_branch_p1_')) {
+        return await handleBranchPart1Button(interaction, id.slice('btn_branch_p1_'.length));
+      }
+      if (id.startsWith('btn_branch_p2_')) {
+        return await handleBranchPart2Button(interaction, id.slice('btn_branch_p2_'.length));
+      }
+      if (id.startsWith('btn_std_p2_')) {
+        return await handleStandalonePart2Button(interaction, id.slice('btn_std_p2_'.length));
+      }
+
+      // İnceleme sunucusu yetkili butonları
+      if (id.startsWith('rev_s1_approve_')) {
+        return await handleStage1Approve(interaction, id.slice('rev_s1_approve_'.length));
+      }
+      if (id.startsWith('rev_approve_')) {
+        return await handleFinalApprove(interaction, id.slice('rev_approve_'.length));
+      }
+      if (id.startsWith('rev_reject_')) {
+        return await handleRejectButton(interaction, id.slice('rev_reject_'.length));
+      }
+      return;
+    }
+
+    // 3. Seçim Menüleri (StringSelectMenu)
+    if (interaction.isStringSelectMenu()) {
+      const id = interaction.customId;
+
+      if (id.startsWith('sel_takim_sec_')) {
+        return await handleTakimSelectMenu(interaction, id.slice('sel_takim_sec_'.length));
+      }
+      if (id.startsWith('sel_branch_sub_')) {
+        return await handleBranchSubSelect(interaction, id.slice('sel_branch_sub_'.length));
+      }
+      return;
+    }
+
+    // 4. Modallar (Anket Formları)
+    if (interaction.isModalSubmit()) {
+      const id = interaction.customId;
+
+      if (id === 'modal_karakter') return await handleKarakterModal(interaction);
+
+      if (id.startsWith('modal_takim_neden_')) {
+        return await handleTakimReasonModal(interaction, id.slice('modal_takim_neden_'.length));
+      }
+      if (id.startsWith('modal_branch_p1_')) {
+        return await handleBranchPart1Modal(interaction, id.slice('modal_branch_p1_'.length));
+      }
+      if (id.startsWith('modal_branch_p2_')) {
+        return await handleBranchPart2Modal(interaction, id.slice('modal_branch_p2_'.length));
+      }
+      if (id.startsWith('modal_std_p1_')) {
+        return await handleStandalonePart1Modal(interaction, id.slice('modal_std_p1_'.length));
+      }
+      if (id.startsWith('modal_std_p2_')) {
+        return await handleStandalonePart2Modal(interaction, id.slice('modal_std_p2_'.length));
+      }
+      if (id.startsWith('modal_reject_reason_')) {
+        const rest = id.slice('modal_reject_reason_'.length);
+        const [appId, logMessageId] = rest.split('_');
+        return await handleRejectModal(interaction, appId, logMessageId);
+      }
+      return;
+    }
+  } catch (err) {
+    console.error('[interactionCreate] Hata:', err);
+    const errMsg = '⚠️ İşlem sırasında beklenmeyen bir hata oluştu. Lütfen tekrar deneyin veya yetkiliye bildirin.';
+    if (interaction.deferred || interaction.replied) {
+      await interaction.followUp({ content: errMsg, flags: MessageFlags.Ephemeral }).catch(() => {});
+    } else if (interaction.isRepliable()) {
+      await interaction.reply({ content: errMsg, flags: MessageFlags.Ephemeral }).catch(() => {});
+    }
   }
+});
+
+process.on('unhandledRejection', err => {
+  console.error('[UnhandledRejection]', err);
+});
+
+process.on('uncaughtException', err => {
+  console.error('[UncaughtException]', err);
 });
 
 client.login(TOKEN);
